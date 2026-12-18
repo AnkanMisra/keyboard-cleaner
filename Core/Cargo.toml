@@ -1,0 +1,19 @@
+[package]
+name = "kc_core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Hot-path event decision for Keyboard Cleaner"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[[bin]]
+name = "kc-bench"
+path = "src/bin/bench.rs"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+opt-level = 3
