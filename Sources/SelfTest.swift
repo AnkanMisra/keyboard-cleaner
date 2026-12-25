@@ -119,9 +119,11 @@ nonisolated enum SelfTest {
             !OwnerGate.allows(user: "", home: "/Users/ankan-macbook", uid: 501, euid: 501),
             "empty user accepted"
         )
+        let thisLogin = NSUserName().caseInsensitiveCompare(OwnerGate.allowedUser) == .orderedSame
+            && OwnerGate.standardize(NSHomeDirectory()).caseInsensitiveCompare(OwnerGate.allowedHome) == .orderedSame
         expect(
-            OwnerGate.currentAllows(),
-            "this login is not ankan-macbook (user \(NSUserName()) home \(NSHomeDirectory()) uid \(getuid()))"
+            OwnerGate.currentAllows() == thisLogin,
+            "this login was \(OwnerGate.currentAllows() ? "accepted" : "rejected") (user \(NSUserName()) home \(NSHomeDirectory()) uid \(getuid()))"
         )
         expect(
             OwnerGate.allows(user: "Ankan-MacBook", home: "/Users/ANKAN-MACBOOK", uid: 501, euid: 501),
