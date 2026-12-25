@@ -28,4 +28,6 @@ The trackpad and mouse keep working, including the Unlock button. The power butt
 ./build.sh
 ```
 
+`./build.sh --no-install` builds and runs the self-test without copying the app into `/Applications`. GitHub does that on each push and pull request.
+
 A rebuild changes the app’s signature. macOS may ask you to allow it again.

@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust tests
+        run: cargo test --manifest-path Core/Cargo.toml --locked
+
+      - name: Build and self-test
+        run: ./build.sh --no-install
+
+      - name: Shipping binary has no debug taps
+        run: |
+          if strings -a KeyboardCleaner.app/Contents/MacOS/KeyboardCleaner | grep -E 'tap-fire:|edge-live:'; then
+            echo "debug tap commands are in the shipping binary"
+            exit 1
+          fi

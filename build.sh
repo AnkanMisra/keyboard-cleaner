@@ -2,6 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+install_app=1
+if (( $# > 1 )) || [[ ${1:-} != "" && ${1:-} != "--no-install" ]]; then
+  echo "usage: ./build.sh [--no-install]" >&2
+  exit 2
+fi
+if [[ ${1:-} == "--no-install" ]]; then
+  install_app=0
+fi
+
 APP="KeyboardCleaner.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -69,9 +78,11 @@ plutil -lint "$APP/Contents/Info.plist"
 codesign --force --sign - --identifier "com.ankan.keyboardcleaner" "$APP"
 "$APP/Contents/MacOS/KeyboardCleaner" --self-test
 
-INSTALLED="/Applications/Keyboard Cleaner.app"
-rm -rf "$INSTALLED"
-ditto "$APP" "$INSTALLED"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$INSTALLED"
 echo "built $PWD/$APP"
-echo "installed $INSTALLED"
+if (( install_app )); then
+  INSTALLED="/Applications/Keyboard Cleaner.app"
+  rm -rf "$INSTALLED"
+  ditto "$APP" "$INSTALLED"
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$INSTALLED"
+  echo "installed $INSTALLED"
+fi
