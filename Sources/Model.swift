@@ -50,6 +50,10 @@ nonisolated enum EventPolicy {
     /// type, not as keyDown.
     static let systemDefinedRaw: UInt32 = 14
 
+    /// NX_SYSDEFINED subtype. `mouseEventSubtype` stays 0 for these events.
+    /// Field 83 is the same slot.
+    static let systemSubtypeField = CGEventField.scrollWheelEventScrollPhase
+
     static let blockedTypes: [UInt32] = [
         CGEventType.keyDown.rawValue,
         CGEventType.keyUp.rawValue,

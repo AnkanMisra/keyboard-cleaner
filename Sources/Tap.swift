@@ -30,7 +30,7 @@ nonisolated enum TapStats {
 nonisolated enum TapCallback {
     static let function: CGEventTapCallBack = { _, type, event, _ in
         let subtype = type.rawValue == EventPolicy.systemDefinedRaw
-            ? event.getIntegerValueField(.mouseEventSubtype)
+            ? event.getIntegerValueField(EventPolicy.systemSubtypeField)
             : 0
         switch EventPolicy.decide(typeRaw: type.rawValue, subtype: subtype) {
         case .drop:

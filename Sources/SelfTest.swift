@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
@@ -41,6 +42,13 @@ nonisolated enum SelfTest {
             expect(
                 EventPolicy.decide(typeRaw: EventPolicy.systemDefinedRaw, subtype: Int64(subtype)) == .passThrough,
                 "system subtype \(subtype) was swallowed"
+            )
+        }
+        expect(systemTapKeeps(subtype: 8) == false, "media control passed through the tap callback")
+        for subtype in [1, 7, 10, 11, 12, 13] {
+            expect(
+                systemTapKeeps(subtype: Int64(subtype)),
+                "system subtype \(subtype) was dropped by the tap callback"
             )
         }
         expect(
@@ -312,6 +320,25 @@ nonisolated enum SelfTest {
         let fresh = KillClaim()
         expect(fresh.take(), "first hard stop claim lost")
         expect(!fresh.take(), "second hard stop claim won")
+    }
+
+    /// Builds the same system-defined event AppKit does, then runs the tap callback.
+    private static func systemTapKeeps(subtype: Int64) -> Bool {
+        guard let appEvent = NSEvent.otherEvent(
+            with: .systemDefined,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            subtype: Int16(subtype),
+            data1: 0,
+            data2: 0
+        ), let event = appEvent.cgEvent,
+          let type = CGEventType(rawValue: EventPolicy.systemDefinedRaw),
+          let proxy = OpaquePointer(bitPattern: 1)
+        else { return false }
+        return TapCallback.function(proxy, type, event, nil) != nil
     }
 }
 
