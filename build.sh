@@ -2,14 +2,36 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+install_app=1
+if (( $# > 1 )) || [[ ${1:-} != "" && ${1:-} != "--no-install" ]]; then
+  echo "usage: ./build.sh [--no-install]" >&2
+  exit 2
+fi
+if [[ ${1:-} == "--no-install" ]]; then
+  install_app=0
+fi
+
 APP="KeyboardCleaner.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cargo build --release --manifest-path Core/Cargo.toml
 
-swiftc -O -framework AppKit "Scripts/make-icon.swift" -o "/tmp/keyboard-cleaner-make-icon"
-/tmp/keyboard-cleaner-make-icon "$PWD/$APP/Contents/Resources/AppIcon.icns"
+ICON_SRC="Resources/AppIcon.png"
+ICONSET="$(mktemp -d)/AppIcon.iconset"
+mkdir -p "$ICONSET"
+sips -z 16 16 "$ICON_SRC" --out "$ICONSET/icon_16x16.png" >/dev/null
+sips -z 32 32 "$ICON_SRC" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
+sips -z 32 32 "$ICON_SRC" --out "$ICONSET/icon_32x32.png" >/dev/null
+sips -z 64 64 "$ICON_SRC" --out "$ICONSET/icon_32x32@2x.png" >/dev/null
+sips -z 128 128 "$ICON_SRC" --out "$ICONSET/icon_128x128.png" >/dev/null
+sips -z 256 256 "$ICON_SRC" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
+sips -z 256 256 "$ICON_SRC" --out "$ICONSET/icon_256x256.png" >/dev/null
+sips -z 512 512 "$ICON_SRC" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
+sips -z 512 512 "$ICON_SRC" --out "$ICONSET/icon_512x512.png" >/dev/null
+sips -z 1024 1024 "$ICON_SRC" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$(dirname "$ICONSET")"
 
 swiftc \
   -parse-as-library \
@@ -69,9 +91,11 @@ plutil -lint "$APP/Contents/Info.plist"
 codesign --force --sign - --identifier "com.ankan.keyboardcleaner" "$APP"
 "$APP/Contents/MacOS/KeyboardCleaner" --self-test
 
-INSTALLED="/Applications/Keyboard Cleaner.app"
-rm -rf "$INSTALLED"
-ditto "$APP" "$INSTALLED"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$INSTALLED"
 echo "built $PWD/$APP"
-echo "installed $INSTALLED"
+if (( install_app )); then
+  INSTALLED="/Applications/Keyboard Cleaner.app"
+  rm -rf "$INSTALLED"
+  ditto "$APP" "$INSTALLED"
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$INSTALLED"
+  echo "installed $INSTALLED"
+fi

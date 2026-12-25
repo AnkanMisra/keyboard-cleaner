@@ -11,7 +11,7 @@ fn main() {
     let mut acc = 0i32;
     for _ in 0..rounds {
         for raw in types {
-            acc = acc.wrapping_add(kc_decide(black_box(raw)));
+            acc = acc.wrapping_add(kc_decide(black_box(raw), 0));
         }
     }
     let calls = rounds * types.len() as u64;

@@ -29,7 +29,10 @@ nonisolated enum TapStats {
 
 nonisolated enum TapCallback {
     static let function: CGEventTapCallBack = { _, type, event, _ in
-        switch EventPolicy.decide(typeRaw: type.rawValue) {
+        let subtype = type.rawValue == EventPolicy.systemDefinedRaw
+            ? event.getIntegerValueField(EventPolicy.systemSubtypeField)
+            : 0
+        switch EventPolicy.decide(typeRaw: type.rawValue, subtype: subtype) {
         case .drop:
             TapStats.noteDrop()
             return nil
@@ -46,14 +49,18 @@ nonisolated enum TapCallback {
     }
 }
 
-/// The one session-level tap. Session scope means other logged-in users are not affected.
-/// The port is removed before this process can return to a normal quit.
+/// Session taps for this login. A post further downstream is caught by the
+/// annotated tap. Both are removed before a normal quit.
 nonisolated final class TapPort: Sendable {
     static let shared = TapPort()
+    static let locations: [CGEventTapLocation] = [
+        .cgSessionEventTap,
+        .cgAnnotatedSessionEventTap,
+    ]
 
     private struct Slot: @unchecked Sendable {
-        let port: CFMachPort
-        let source: CFRunLoopSource
+        let ports: [CFMachPort]
+        let sources: [CFRunLoopSource]
     }
 
     private let state = Mutex<Slot?>(nil)
@@ -63,7 +70,7 @@ nonisolated final class TapPort: Sendable {
     /// Creates a tap and leaves it disabled, without adding it to a run loop.
     /// Used only to ask macOS whether this app is allowed to filter events.
     static func probe() -> Bool {
-        guard let port = makePort() else { return false }
+        guard let port = makePort(at: .cgSessionEventTap) else { return false }
         CGEvent.tapEnable(tap: port, enable: false)
         return true
     }
@@ -73,18 +80,33 @@ nonisolated final class TapPort: Sendable {
         if state.withLock({ $0 != nil }) {
             return isEnabled()
         }
-        guard let port = Self.makePort(),
-              let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
-        else { return false }
+        var ports: [CFMachPort] = []
+        var sources: [CFRunLoopSource] = []
+        for location in Self.locations {
+            guard let port = Self.makePort(at: location),
+                  let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
+            else {
+                for port in ports {
+                    CGEvent.tapEnable(tap: port, enable: false)
+                }
+                return false
+            }
+            ports.append(port)
+            sources.append(source)
+        }
 
         state.withLock { existing in
-            existing = Slot(port: port, source: source)
+            existing = Slot(ports: ports, sources: sources)
         }
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: port, enable: true)
+        for source in sources {
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+        for port in ports {
+            CGEvent.tapEnable(tap: port, enable: true)
+        }
         // A tap that did not turn on must not stay installed. Otherwise keys
         // would be blocked with no timer and no Unlock button.
-        if CGEvent.tapIsEnabled(tap: port) {
+        if ports.allSatisfy({ CGEvent.tapIsEnabled(tap: $0) }) {
             return true
         }
         remove()
@@ -99,27 +121,33 @@ nonisolated final class TapPort: Sendable {
             return current
         }
         guard let slot else { return }
-        CGEvent.tapEnable(tap: slot.port, enable: false)
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), slot.source, .commonModes)
+        for port in slot.ports {
+            CGEvent.tapEnable(tap: port, enable: false)
+        }
+        for source in slot.sources {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
     }
 
     func reenable() {
         state.withLock { slot in
             guard let slot else { return }
-            CGEvent.tapEnable(tap: slot.port, enable: true)
+            for port in slot.ports {
+                CGEvent.tapEnable(tap: port, enable: true)
+            }
         }
     }
 
     func isEnabled() -> Bool {
         state.withLock { slot in
             guard let slot else { return false }
-            return CGEvent.tapIsEnabled(tap: slot.port)
+            return slot.ports.allSatisfy { CGEvent.tapIsEnabled(tap: $0) }
         }
     }
 
-    private static func makePort() -> CFMachPort? {
+    private static func makePort(at location: CGEventTapLocation) -> CFMachPort? {
         CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
+            tap: location,
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: EventPolicy.mask,

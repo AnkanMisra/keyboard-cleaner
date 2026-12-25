@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
@@ -33,6 +34,31 @@ nonisolated enum SelfTest {
             )
         }
         expect(EventPolicy.decide(typeRaw: EventPolicy.systemDefinedRaw) == .drop, "media keys were not dropped")
+        expect(
+            EventPolicy.decide(typeRaw: EventPolicy.systemDefinedRaw, subtype: 8) == .drop,
+            "media controls were not dropped"
+        )
+        for subtype in [1, 7, 10, 11, 12, 13] {
+            expect(
+                EventPolicy.decide(typeRaw: EventPolicy.systemDefinedRaw, subtype: Int64(subtype)) == .passThrough,
+                "system subtype \(subtype) was swallowed"
+            )
+        }
+        expect(systemTapKeeps(subtype: 8) == false, "media control passed through the tap callback")
+        for subtype in [1, 7, 10, 11, 12, 13] {
+            expect(
+                systemTapKeeps(subtype: Int64(subtype)),
+                "system subtype \(subtype) was dropped by the tap callback"
+            )
+        }
+        expect(
+            EventPolicy.decide(typeRaw: CGEventType.keyDown.rawValue, subtype: 1) == .drop,
+            "a key was passed because of a power subtype"
+        )
+        expect(
+            TapPort.locations == [.cgSessionEventTap, .cgAnnotatedSessionEventTap],
+            "the lock no longer watches both tap locations"
+        )
         expect(
             EventPolicy.decide(typeRaw: CGEventType.tapDisabledByTimeout.rawValue) == .reenableTap,
             "timeout did not reenable"
@@ -101,9 +127,11 @@ nonisolated enum SelfTest {
             !OwnerGate.allows(user: "", home: "/Users/ankan-macbook", uid: 501, euid: 501),
             "empty user accepted"
         )
+        let thisLogin = NSUserName().caseInsensitiveCompare(OwnerGate.allowedUser) == .orderedSame
+            && OwnerGate.standardize(NSHomeDirectory()).caseInsensitiveCompare(OwnerGate.allowedHome) == .orderedSame
         expect(
-            OwnerGate.currentAllows(),
-            "this login is not ankan-macbook (user \(NSUserName()) home \(NSHomeDirectory()) uid \(getuid()))"
+            OwnerGate.currentAllows() == thisLogin,
+            "this login was \(OwnerGate.currentAllows() ? "accepted" : "rejected") (user \(NSUserName()) home \(NSHomeDirectory()) uid \(getuid()))"
         )
         expect(
             OwnerGate.allows(user: "Ankan-MacBook", home: "/Users/ANKAN-MACBOOK", uid: 501, euid: 501),
@@ -293,8 +321,28 @@ nonisolated enum SelfTest {
         expect(fresh.take(), "first hard stop claim lost")
         expect(!fresh.take(), "second hard stop claim won")
     }
+
+    /// Builds the same system-defined event AppKit does, then runs the tap callback.
+    private static func systemTapKeeps(subtype: Int64) -> Bool {
+        guard let appEvent = NSEvent.otherEvent(
+            with: .systemDefined,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            subtype: Int16(subtype),
+            data1: 0,
+            data2: 0
+        ), let event = appEvent.cgEvent,
+          let type = CGEventType(rawValue: EventPolicy.systemDefinedRaw),
+          let proxy = OpaquePointer(bitPattern: 1)
+        else { return false }
+        return TapCallback.function(proxy, type, event, nil) != nil
+    }
 }
 
+#if KC_DEV_TOOLS
 nonisolated enum TapFire {
     /// Posts one harmless F18 key (no character) through a live tap, then removes the tap.
     static func run() -> Int32 {
@@ -318,6 +366,7 @@ nonisolated enum TapFire {
         return drops >= 1 ? 0 : 1
     }
 }
+#endif
 
 nonisolated enum TapProbe {
     static func run() -> Int32 {

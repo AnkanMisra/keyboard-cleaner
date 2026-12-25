@@ -1,3 +1,4 @@
+#if KC_DEV_TOOLS
 import CoreGraphics
 import Foundation
 import os
@@ -311,3 +312,4 @@ nonisolated final class EventWitness {
         }
     }
 }
+#endif
