@@ -34,6 +34,24 @@ nonisolated enum SelfTest {
         }
         expect(EventPolicy.decide(typeRaw: EventPolicy.systemDefinedRaw) == .drop, "media keys were not dropped")
         expect(
+            EventPolicy.decide(typeRaw: EventPolicy.systemDefinedRaw, subtype: 8) == .drop,
+            "media controls were not dropped"
+        )
+        for subtype in [1, 7, 10, 11, 12, 13] {
+            expect(
+                EventPolicy.decide(typeRaw: EventPolicy.systemDefinedRaw, subtype: Int64(subtype)) == .passThrough,
+                "system subtype \(subtype) was swallowed"
+            )
+        }
+        expect(
+            EventPolicy.decide(typeRaw: CGEventType.keyDown.rawValue, subtype: 1) == .drop,
+            "a key was passed because of a power subtype"
+        )
+        expect(
+            TapPort.locations == [.cgSessionEventTap, .cgAnnotatedSessionEventTap],
+            "the lock no longer watches both tap locations"
+        )
+        expect(
             EventPolicy.decide(typeRaw: CGEventType.tapDisabledByTimeout.rawValue) == .reenableTap,
             "timeout did not reenable"
         )
@@ -295,6 +313,7 @@ nonisolated enum SelfTest {
     }
 }
 
+#if KC_DEV_TOOLS
 nonisolated enum TapFire {
     /// Posts one harmless F18 key (no character) through a live tap, then removes the tap.
     static func run() -> Int32 {
@@ -318,6 +337,7 @@ nonisolated enum TapFire {
         return drops >= 1 ? 0 : 1
     }
 }
+#endif
 
 nonisolated enum TapProbe {
     static func run() -> Int32 {

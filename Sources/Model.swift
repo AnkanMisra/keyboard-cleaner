@@ -67,8 +67,8 @@ nonisolated enum EventPolicy {
         CGEventMask(1) << CGEventMask(type)
     }
 
-    static func decide(typeRaw: UInt32) -> Decision {
-        switch kcDecide(typeRaw) {
+    static func decide(typeRaw: UInt32, subtype: Int64 = 0) -> Decision {
+        switch kcDecide(typeRaw, subtype) {
         case 0: .drop
         case 2: .reenableTap
         default: .passThrough
@@ -77,7 +77,7 @@ nonisolated enum EventPolicy {
 }
 
 @_silgen_name("kc_decide")
-nonisolated func kcDecide(_ typeRaw: UInt32) -> Int32
+nonisolated func kcDecide(_ typeRaw: UInt32, _ subtype: Int64) -> Int32
 
 /// This copy runs only for one local account. The check happens before any tap exists.
 nonisolated enum OwnerGate {
